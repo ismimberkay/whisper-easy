@@ -1,0 +1,6 @@
+faster-whisper>=1.2.0
+numpy>=1.26.0
+pywebview>=6.0.0
+# For NVIDIA GPU acceleration on Windows (CUDA 12), setup.ps1 also installs:
+# nvidia-cublas-cu12
+# nvidia-cudnn-cu12

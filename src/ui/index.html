@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Whisper Easy</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="drop-overlay" class="drop-overlay hidden">
+    <div class="drop-overlay-box">
+      <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+        <polyline points="17 8 12 3 7 8"/>
+        <line x1="12" y1="3" x2="12" y2="15"/>
+      </svg>
+      <span id="drop-overlay-text">Drop audio or video files here</span>
+    </div>
+  </div>
+
+  <div class="app-shell">
+    <!-- Header -->
+    <header class="card header">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+            <rect x="2.5" y="9" width="2.4" height="6" rx="1.2" fill="url(#wg)"/>
+            <rect x="6.7" y="5.5" width="2.4" height="13" rx="1.2" fill="url(#wg)"/>
+            <rect x="10.8" y="3" width="2.4" height="18" rx="1.2" fill="url(#wg)"/>
+            <rect x="15" y="6" width="2.4" height="12" rx="1.2" fill="url(#wg)"/>
+            <rect x="19.1" y="9.5" width="2.4" height="5" rx="1.2" fill="url(#wg)"/>
+            <defs>
+              <linearGradient id="wg" x1="2" y1="3" x2="22" y2="21" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#38bdf8"/>
+                <stop offset="1" stop-color="#a78bfa"/>
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>
+        <div>
+          <h1 id="lbl-title">Whisper Easy</h1>
+          <p id="lbl-subtitle" class="subtitle">Local AI Audio &amp; Video Transcription</p>
+        </div>
+      </div>
+
+      <div class="header-right">
+        <div id="vram-pill" class="vram-pill idle">
+          <span class="dot"></span>
+          <span id="vram-text">Model: Not loaded</span>
+        </div>
+        <button id="btn-unload" class="btn btn-subtle btn-sm" disabled>Unload VRAM</button>
+        <div class="seg-control seg-sm" id="ui-lang-seg">
+          <button type="button" data-val="en" class="active">EN</button>
+          <button type="button" data-val="tr">TR</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- File Queue -->
+    <section class="card queue-card">
+      <div class="card-head">
+        <span id="lbl-queue-title" class="section-title">File Queue</span>
+        <span id="file-count" class="badge-count">0 file(s)</span>
+      </div>
+
+      <div id="queue-list" class="queue-list">
+        <div id="queue-empty" class="queue-empty">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 18V5l12-2v13"/>
+            <circle cx="6" cy="18" r="3"/>
+            <circle cx="18" cy="16" r="3"/>
+          </svg>
+          <span id="lbl-drop-hint">Drag &amp; drop audio/video files or folders anywhere on this window</span>
+        </div>
+      </div>
+
+      <div class="queue-actions">
+        <button id="btn-add-files" class="btn btn-primary btn-sm">Add Files</button>
+        <button id="btn-add-folder" class="btn btn-subtle btn-sm">Add Folder</button>
+        <button id="btn-clear" class="btn btn-ghost-danger btn-sm">Clear</button>
+      </div>
+    </section>
+
+    <!-- Settings -->
+    <section class="card settings-card">
+      <div class="settings-grid">
+        <!-- Model custom dropdown -->
+        <div class="field">
+          <label id="lbl-model" class="field-label">Model</label>
+          <div class="custom-select" id="model-select">
+            <button type="button" class="select-trigger" id="model-trigger">
+              <span class="select-trigger-main" id="model-trigger-label">large-v3</span>
+              <span class="select-chevron">▾</span>
+            </button>
+            <div class="select-popover hidden" id="model-popover"></div>
+          </div>
+        </div>
+
+        <!-- Language custom searchable dropdown + star -->
+        <div class="field field-grow">
+          <label id="lbl-lang" class="field-label">Language</label>
+          <div class="lang-row">
+            <div class="custom-select flex-1" id="lang-select">
+              <button type="button" class="select-trigger" id="lang-trigger">
+                <span class="select-trigger-main" id="lang-trigger-label">Auto-detect</span>
+                <span class="select-chevron">▾</span>
+              </button>
+              <div class="select-popover lang-popover hidden" id="lang-popover">
+                <div class="popover-search-wrap">
+                  <input type="text" id="lang-search" class="popover-search" placeholder="Filter languages..." autocomplete="off" />
+                </div>
+                <div class="popover-list" id="lang-list"></div>
+              </div>
+            </div>
+            <button type="button" id="btn-fav" class="btn-star" title="Pin to favorites">☆</button>
+          </div>
+        </div>
+
+        <!-- Output format -->
+        <div class="field">
+          <label id="lbl-format" class="field-label">Output</label>
+          <div class="seg-control" id="format-seg">
+            <button type="button" data-val="txt" class="active">TXT</button>
+            <button type="button" data-val="srt">SRT</button>
+            <button type="button" data-val="both">TXT + SRT</button>
+          </div>
+        </div>
+
+        <!-- Existing file policy -->
+        <div class="field">
+          <label id="lbl-existing" class="field-label">If exists</label>
+          <div class="custom-select" id="existing-select">
+            <button type="button" class="select-trigger" id="existing-trigger">
+              <span class="select-trigger-main" id="existing-trigger-label">Overwrite</span>
+              <span class="select-chevron">▾</span>
+            </button>
+            <div class="select-popover hidden" id="existing-popover"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Output folder row -->
+      <div class="outdir-row">
+        <span id="lbl-out-dir" class="field-label outdir-label">Save to</span>
+        <div id="outdir-path" class="outdir-path">Same folder as input file</div>
+        <button type="button" id="btn-browse-out" class="btn btn-subtle btn-xs">Browse</button>
+        <button type="button" id="btn-reset-out" class="btn btn-ghost-danger btn-xs hidden" title="Reset to source folder">×</button>
+      </div>
+
+      <!-- Model info banner + switches -->
+      <div class="settings-footer">
+        <div id="model-info-strip" class="model-info-strip"></div>
+        <div class="switches">
+          <label class="switch-label">
+            <input type="checkbox" id="chk-timestamps" checked />
+            <span class="switch-track"></span>
+            <span id="lbl-timestamps">Timestamps in TXT</span>
+          </label>
+          <label class="switch-label">
+            <input type="checkbox" id="chk-auto-unload" />
+            <span class="switch-track"></span>
+            <span id="lbl-auto-unload">Auto-unload VRAM when done</span>
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <!-- Action & Progress -->
+    <section class="card action-card">
+      <div class="action-row">
+        <div class="action-buttons">
+          <button id="btn-start" class="btn btn-start">Start</button>
+          <button id="btn-stop" class="btn btn-stop" disabled>Stop</button>
+        </div>
+        <div id="status-line" class="status-line">
+          <span id="status-spinner" class="spinner hidden"></span>
+          <span id="status-text">Ready</span>
+        </div>
+        <button id="btn-open-out" class="btn btn-subtle btn-sm" disabled>Open Output Folder</button>
+      </div>
+      <div class="progress-track">
+        <div id="progress-fill" class="progress-fill" style="width: 0%;"></div>
+      </div>
+    </section>
+
+    <!-- Live Colorful Log -->
+    <section class="card log-card">
+      <div class="card-head">
+        <div class="log-head-left">
+          <span id="log-dot" class="log-dot"></span>
+          <span id="lbl-log-title" class="section-title">Live Activity Log</span>
+        </div>
+        <div class="log-head-right">
+          <label class="switch-label switch-xs">
+            <input type="checkbox" id="chk-live-preview" />
+            <span class="switch-track"></span>
+            <span id="lbl-live-preview">Live text</span>
+          </label>
+          <button id="btn-clear-log" class="btn btn-subtle btn-xs">Clear Log</button>
+        </div>
+      </div>
+      <div id="log-output" class="log-output"></div>
+    </section>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
