@@ -1,9 +1,10 @@
 # Whisper Easy
 
-[![Python 3.10-3.13](https://img.shields.io/badge/Python-3.10--3.13-3776AB?style=flat-square&logo=python&logoColor=white)](#installation)
-[![Local-Only](https://img.shields.io/badge/Inference-Local--Only-16A34A?style=flat-square)](#privacy--offline-behavior)
-[![Windows 10/11](https://img.shields.io/badge/OS-Windows%2010%2F11-0078D6?style=flat-square)](#installation)
-[![License: MIT](https://img.shields.io/badge/License-MIT-64748B?style=flat-square)](#license)
+[![Python 3.10-3.13](https://img.shields.io/badge/Python-3.10--3.13-3776AB?logo=python&logoColor=white)](#installation)
+[![Local-Only](https://img.shields.io/badge/Inference-Local--Only-16A34A)](#privacy--offline-behavior)
+[![Windows 10/11](https://img.shields.io/badge/OS-Windows%2010%2F11-0078D6)](#installation)
+[![Version](https://img.shields.io/badge/Version-v1.0.0-2563EB)](https://github.com/ismimberkay/whisper-easy/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-64748B)](#license)
 
 <p align="center">
   <a href="https://berkaymanci.cloud/"><img src="https://img.shields.io/badge/WEB-berkaymanci.cloud-0F172A?style=for-the-badge&labelColor=1E293B" alt="berkaymanci.cloud" /></a>
@@ -37,7 +38,13 @@ Built with **Python**, **faster-whisper**, **CTranslate2**, **ffmpeg**, and **py
 
 **Requirements:** Windows 10/11 (PowerShell 5.1+), Microsoft Edge WebView2 Runtime, Python 3.10–3.13, `ffmpeg` on `PATH`, and an NVIDIA GPU with CUDA 12 drivers for `float16` acceleration (optional; CPU `int8` works without a GPU).
 
-1. Clone the repository and open PowerShell in the project folder.
+1. Clone the repository and open PowerShell in the project folder:
+
+```bash
+git clone https://github.com/ismimberkay/whisper-easy.git
+cd whisper-easy
+```
+
 2. Run the setup script:
 
 ```bash
