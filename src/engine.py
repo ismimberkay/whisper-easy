@@ -134,22 +134,25 @@ def decode_audio_ffmpeg(
     t_err.start()
 
     cancelled = False
-    while proc.poll() is None:
-        if cancel_event is not None and cancel_event.is_set():
-            cancelled = True
+    try:
+        while proc.poll() is None:
+            if cancel_event is not None and cancel_event.is_set():
+                cancelled = True
+                break
+            time.sleep(0.05)
+    finally:
+        if proc.poll() is None:
             try:
                 proc.terminate()
                 proc.wait(timeout=2)
             except Exception:
                 try:
                     proc.kill()
+                    proc.wait(timeout=2)
                 except Exception:
                     pass
-            break
-        time.sleep(0.05)
-
-    t_out.join(timeout=2)
-    t_err.join(timeout=2)
+        t_out.join(timeout=2)
+        t_err.join(timeout=2)
 
     if cancelled:
         raise TranscriptionCancelled("Cancelled by user.")

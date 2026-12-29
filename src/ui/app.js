@@ -18,7 +18,10 @@
     lastPct: 0,
     dlInfo: null,
     firedMilestones: new Set(),
+    version: "1.0.0",
+    update: { checking: false, result: null },
   };
+  let updateDismissTimer = null;
 
   const MAX_LOG_LINES = 500;
 
@@ -60,6 +63,45 @@
   function fmtSpeed(bps) {
     const mb = bps / (1024 * 1024);
     return mb >= 1 ? `${mb.toFixed(1)} MB/s` : `${Math.round(bps / 1024)} KB/s`;
+  }
+
+  let chimeCtx = null;
+  function playDoneChime() {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      if (!chimeCtx || chimeCtx.state === "closed") {
+        chimeCtx = new AudioCtx();
+      }
+      const schedule = () => {
+        if (!chimeCtx || chimeCtx.state === "closed") return;
+        const now = chimeCtx.currentTime + 0.01;
+        const notes = [
+          { freq: 523.25, start: 0, dur: 0.16, peak: 0.08 },
+          { freq: 659.25, start: 0.09, dur: 0.17, peak: 0.075 },
+        ];
+        notes.forEach(({ freq, start, dur, peak }) => {
+          const osc = chimeCtx.createOscillator();
+          const gain = chimeCtx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(freq, now + start);
+          gain.gain.setValueAtTime(0.0001, now + start);
+          gain.gain.linearRampToValueAtTime(peak, now + start + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + start + dur);
+          osc.connect(gain);
+          gain.connect(chimeCtx.destination);
+          osc.start(now + start);
+          osc.stop(now + start + dur + 0.01);
+        });
+      };
+      if (chimeCtx.state === "suspended") {
+        chimeCtx.resume().then(schedule).catch(() => {});
+      } else {
+        schedule();
+      }
+    } catch (_err) {
+      // Ignore audio errors
+    }
   }
 
   function appendLog(text, tag = "info") {
@@ -366,6 +408,91 @@
     $("chk-timestamps").disabled = state.running || isSrtOnly;
   }
 
+  function clearUpdateTimer() {
+    if (updateDismissTimer) {
+      clearTimeout(updateDismissTimer);
+      updateDismissTimer = null;
+    }
+  }
+
+  function renderUpdateUI() {
+    const btn = $("btn-check-update");
+    const verLbl = $("lbl-version");
+    const dot = $("upd-dot");
+    const banner = $("update-banner");
+    const text = $("update-banner-text");
+    const openBtn = $("btn-open-release");
+    const dismissBtn = $("btn-dismiss-update");
+
+    btn.title = t("upd_btn_tip");
+    dismissBtn.title = t("upd_dismiss_tip");
+    openBtn.textContent = t("upd_open_release");
+    btn.disabled = state.update.checking;
+    btn.classList.toggle("checking", state.update.checking);
+    verLbl.textContent = state.update.checking ? t("upd_checking") : `v${state.version}`;
+
+    const res = state.update.result;
+    const hasUpdate = Boolean(res && res.status === "update_available");
+    dot.classList.toggle("hidden", !hasUpdate);
+    btn.classList.toggle("has-update", hasUpdate);
+
+    if (!res) {
+      banner.classList.add("hidden");
+      return;
+    }
+
+    banner.classList.remove("hidden", "tone-ok", "tone-available", "tone-info", "tone-error");
+    openBtn.classList.add("hidden");
+
+    if (res.status === "update_available") {
+      banner.classList.add("tone-available");
+      text.textContent = t("upd_available", { latest: res.latestVersion || "" });
+      if (res.releaseUrl) openBtn.classList.remove("hidden");
+    } else if (res.status === "up_to_date") {
+      banner.classList.add("tone-ok");
+      text.textContent = t("upd_up_to_date", { version: res.currentVersion || state.version });
+    } else if (res.status === "no_release") {
+      banner.classList.add("tone-info");
+      text.textContent = t("upd_no_release");
+    } else {
+      banner.classList.add("tone-error");
+      const msg = String(res.message || "");
+      text.textContent = /rate limit/i.test(msg)
+        ? t("upd_rate_limit")
+        : msg
+          ? `${t("upd_error")}: ${msg}`
+          : t("upd_error");
+    }
+  }
+
+  async function runUpdateCheck() {
+    if (state.update.checking) return;
+    clearUpdateTimer();
+    state.update.checking = true;
+    renderUpdateUI();
+    try {
+      const res = await window.pywebview.api.check_for_updates();
+      state.update.result = res || { status: "error", currentVersion: state.version, message: "" };
+    } catch (err) {
+      state.update.result = {
+        status: "error",
+        currentVersion: state.version,
+        message: String(err || ""),
+      };
+    } finally {
+      state.update.checking = false;
+      renderUpdateUI();
+    }
+
+    const st = state.update.result && state.update.result.status;
+    if (st === "up_to_date" || st === "no_release" || st === "error") {
+      updateDismissTimer = setTimeout(() => {
+        state.update.result = null;
+        renderUpdateUI();
+      }, st === "error" ? 8000 : 6000);
+    }
+  }
+
   function applyLanguage() {
     $("lbl-title").textContent = t("app_title");
     $("lbl-subtitle").textContent = t("subtitle");
@@ -410,6 +537,7 @@
     renderModelInfo();
     renderFavButton();
     renderExistingPopover();
+    renderUpdateUI();
     syncTimestampToggle();
     if (!state.running) {
       $("status-text").textContent = t("status_ready");
@@ -619,6 +747,7 @@
           t("log_batch_done", { done: ev.done, skipped: ev.skipped, fail: ev.fail }),
           ev.fail ? "warn" : "success"
         );
+        if (!ev.cancelled && (ev.done > 0 || ev.fail === 0)) playDoneChime();
         break;
     }
   };
@@ -796,6 +925,17 @@
       $("log-output").innerHTML = "";
     });
 
+    $("btn-check-update").addEventListener("click", runUpdateCheck);
+    $("btn-open-release").addEventListener("click", () => {
+      const url = state.update.result && state.update.result.releaseUrl;
+      if (url) window.pywebview.api.open_release_url(url);
+    });
+    $("btn-dismiss-update").addEventListener("click", () => {
+      clearUpdateTimer();
+      state.update.result = null;
+      renderUpdateUI();
+    });
+
     // Visual drag overlay feedback (only for OS file drags, not internal text selection)
     let dragDepth = 0;
     const isFileDrag = (e) => e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files");
@@ -828,6 +968,7 @@
 
   async function init() {
     const data = await window.pywebview.api.get_init_state();
+    state.version = data.version || "1.0.0";
     state.cfg = data.config;
     state.models = data.models;
     state.modelInfo = data.model_info;

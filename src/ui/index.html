@@ -49,12 +49,32 @@
           <span id="vram-text">Model: Not loaded</span>
         </div>
         <button id="btn-unload" class="btn btn-subtle btn-sm" disabled>Unload VRAM</button>
+        <button id="btn-check-update" type="button" class="btn-update" title="Check for updates on GitHub">
+          <svg id="upd-icon" class="upd-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+            <polyline points="21 3 21 9 15 9"/>
+          </svg>
+          <span id="lbl-version">v1.0.0</span>
+          <span id="upd-dot" class="upd-dot hidden" aria-hidden="true"></span>
+        </button>
         <div class="seg-control seg-sm" id="ui-lang-seg">
           <button type="button" data-val="en" class="active">EN</button>
           <button type="button" data-val="tr">TR</button>
         </div>
       </div>
     </header>
+
+    <!-- Update status banner -->
+    <div id="update-banner" class="update-banner hidden" role="status" aria-live="polite">
+      <div class="update-banner-left">
+        <span class="update-banner-dot" aria-hidden="true"></span>
+        <span id="update-banner-text"></span>
+      </div>
+      <div class="update-banner-actions">
+        <button id="btn-open-release" type="button" class="btn btn-xs update-open-btn hidden">Open Release</button>
+        <button id="btn-dismiss-update" type="button" class="update-dismiss-btn" title="Dismiss">×</button>
+      </div>
+    </div>
 
     <!-- File Queue -->
     <section class="card queue-card">

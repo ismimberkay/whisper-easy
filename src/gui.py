@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import ctypes
+from ctypes import wintypes
 import json
 import os
 import subprocess
 import sys
 import threading
 import time
+import webbrowser
 from pathlib import Path
 
 import webview
@@ -28,6 +30,11 @@ from src.engine import (
     collect_media_files,
 )
 from src.i18n import MILESTONES, STRINGS
+from src.updater import (
+    APP_VERSION,
+    check_for_updates as fetch_update_status,
+    sanitize_release_url,
+)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 UI_DIR = Path(__file__).resolve().parent / "ui"
@@ -100,6 +107,17 @@ def _save_config(cfg: dict) -> None:
         pass
 
 
+if sys.platform == "win32":
+    class _FLASHWINFO(ctypes.Structure):
+        _fields_ = [
+            ("cbSize", wintypes.UINT),
+            ("hwnd", wintypes.HWND),
+            ("dwFlags", wintypes.DWORD),
+            ("uCount", wintypes.UINT),
+            ("dwTimeout", wintypes.DWORD),
+        ]
+
+
 class WhisperBridge:
     """JS <-> Python API exposed to the WebView2 UI."""
 
@@ -110,6 +128,7 @@ class WhisperBridge:
         self._files: list[Path] = []
         self._statuses: list[str] = []
         self._cancel_event = threading.Event()
+        self._worker_thread: threading.Thread | None = None
         self._is_running = False
         self._closing = False
         self._last_output_dir: Path | None = None
@@ -117,6 +136,38 @@ class WhisperBridge:
 
     def _attach_window(self, window: webview.Window) -> None:
         self._window = window
+
+    def _flash_taskbar(self) -> None:
+        if sys.platform != "win32" or self._window is None:
+            return
+        try:
+            user32 = ctypes.windll.user32
+            hwnd = 0
+            native = getattr(self._window, "native", None)
+            if native is not None and getattr(native, "Handle", None) is not None:
+                try:
+                    hwnd = int(native.Handle.ToInt64())
+                except Exception:
+                    hwnd = 0
+            if not hwnd:
+                user32.FindWindowW.argtypes = (wintypes.LPCWSTR, wintypes.LPCWSTR)
+                user32.FindWindowW.restype = wintypes.HWND
+                hwnd = int(user32.FindWindowW(None, self._window.title) or 0)
+            if not hwnd:
+                return
+
+            info = _FLASHWINFO(
+                cbSize=ctypes.sizeof(_FLASHWINFO),
+                hwnd=wintypes.HWND(hwnd),
+                dwFlags=0x00000002 | 0x0000000C,
+                uCount=0,
+                dwTimeout=0,
+            )
+            user32.FlashWindowEx.argtypes = (ctypes.POINTER(_FLASHWINFO),)
+            user32.FlashWindowEx.restype = wintypes.BOOL
+            user32.FlashWindowEx(ctypes.byref(info))
+        except Exception:
+            pass
 
     def _emit(self, event_type: str, **data) -> None:
         if self._window is None or self._closing:
@@ -151,6 +202,7 @@ class WhisperBridge:
 
     def get_init_state(self) -> dict:
         return {
+            "version": APP_VERSION,
             "config": self._cfg,
             "models": list(MODELS),
             "model_info": MODEL_INFO,
@@ -163,6 +215,15 @@ class WhisperBridge:
             "running": self._is_running,
             "has_output": self._effective_open_dir() is not None,
         }
+
+    def check_for_updates(self) -> dict:
+        return fetch_update_status(APP_VERSION)
+
+    def open_release_url(self, url: str) -> bool:
+        safe_url = sanitize_release_url(url)
+        if not safe_url:
+            return False
+        return bool(webbrowser.open(safe_url))
 
     def _effective_open_dir(self) -> Path | None:
         custom = self._cfg.get("output_dir") or ""
@@ -266,27 +327,30 @@ class WhisperBridge:
             return {"unloaded": unloaded, "vram": self._vram_state()}
 
     def pick_output_dir(self) -> dict:
-        if self._is_running or self._window is None:
-            return {"output_dir": self._cfg.get("output_dir", "")}
-        initial = self._cfg.get("output_dir") or self._cfg.get("last_dir") or str(Path.home())
+        with self._lock:
+            if self._is_running or self._window is None:
+                return {"output_dir": self._cfg.get("output_dir", "")}
+            initial = self._cfg.get("output_dir") or self._cfg.get("last_dir") or str(Path.home())
         if not os.path.isdir(initial):
             initial = str(Path.home())
         selected = self._window.create_file_dialog(
             webview.FileDialog.FOLDER,
             directory=initial,
         )
-        if selected:
-            folder = str(selected[0])
-            self._cfg["output_dir"] = folder
-            _save_config(self._cfg)
-        return {"output_dir": self._cfg.get("output_dir", ""), "has_output": self._effective_open_dir() is not None}
+        with self._lock:
+            if selected and not self._is_running:
+                folder = str(selected[0])
+                self._cfg["output_dir"] = folder
+                _save_config(self._cfg)
+            return {"output_dir": self._cfg.get("output_dir", ""), "has_output": self._effective_open_dir() is not None}
 
     def clear_output_dir(self) -> dict:
-        if self._is_running:
-            return {"output_dir": self._cfg.get("output_dir", "")}
-        self._cfg["output_dir"] = ""
-        _save_config(self._cfg)
-        return {"output_dir": "", "has_output": self._effective_open_dir() is not None}
+        with self._lock:
+            if self._is_running:
+                return {"output_dir": self._cfg.get("output_dir", "")}
+            self._cfg["output_dir"] = ""
+            _save_config(self._cfg)
+            return {"output_dir": "", "has_output": self._effective_open_dir() is not None}
 
     def open_output_folder(self) -> bool:
         target = self._effective_open_dir()
@@ -322,6 +386,8 @@ class WhisperBridge:
         }
         self._emit("queue_updated", queue=self._serialize_queue())
         t = threading.Thread(target=self._worker, args=(queue_copy, opts), daemon=True)
+        with self._lock:
+            self._worker_thread = t
         t.start()
         return {"started": True}
 
@@ -454,6 +520,7 @@ class WhisperBridge:
 
         with self._lock:
             self._is_running = False
+            self._worker_thread = None
 
         self._emit(
             "batch_done",
@@ -464,6 +531,8 @@ class WhisperBridge:
             unloaded=unloaded,
             vram=self._vram_state(),
         )
+        if not cancelled and not self._closing:
+            self._flash_taskbar()
 
 
 def _bind_drag_and_drop(window: webview.Window, bridge: WhisperBridge) -> None:
@@ -523,6 +592,10 @@ def main() -> int:
         def _on_closing() -> None:
             bridge._closing = True
             bridge._cancel_event.set()
+            with bridge._lock:
+                worker = bridge._worker_thread
+            if worker is not None and worker.is_alive():
+                worker.join(timeout=2.0)
 
         window.events.loaded += _on_loaded
         window.events.closing += _on_closing
