@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Python Syntax & Core Module Checks
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Compile Python sources
+        run: python -m compileall -q src
+
+      - name: Smoke test stdlib modules
+        run: |
+          python -c "import src.catalog, src.i18n, src.updater; assert src.updater.is_newer_version('1.0.0', '1.0.1'); assert not src.updater.is_newer_version('1.0.0', '1.0.0'); assert src.updater.sanitize_release_url('https://github.com/ismimberkay/whisper-easy/releases/tag/v1.0.1') is not None; assert src.updater.sanitize_release_url('https://evil.example/releases/tag/v1.0.1') is None"

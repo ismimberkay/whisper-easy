@@ -1,10 +1,11 @@
 # Whisper Easy
 
-[![Python 3.10-3.13](https://img.shields.io/badge/Python-3.10--3.13-3776AB?logo=python&logoColor=white)](#installation)
-[![Local-Only](https://img.shields.io/badge/Inference-Local--Only-16A34A)](#privacy--offline-behavior)
-[![Windows 10/11](https://img.shields.io/badge/OS-Windows%2010%2F11-0078D6)](#installation)
-[![Version](https://img.shields.io/badge/Version-v1.0.0-2563EB)](https://github.com/ismimberkay/whisper-easy/releases)
-[![License: MIT](https://img.shields.io/badge/License-MIT-64748B)](#license)
+[![CI](https://github.com/ismimberkay/whisper-easy/actions/workflows/ci.yml/badge.svg)](https://github.com/ismimberkay/whisper-easy/actions/workflows/ci.yml)
+[![Python 3.10-3.13](https://img.shields.io/badge/Python-3.10--3.13-3776AB?style=flat-square&logo=python&logoColor=white)](#installation)
+[![Local-Only](https://img.shields.io/badge/Inference-Local--Only-16A34A?style=flat-square)](#privacy--offline-behavior)
+[![Windows 10/11](https://img.shields.io/badge/OS-Windows%2010%2F11-0078D6?style=flat-square)](#installation)
+[![Version: v1.0.0](https://img.shields.io/badge/Version-v1.0.0-2563EB?style=flat-square)](https://github.com/ismimberkay/whisper-easy/releases/latest)
+[![License: MIT](https://img.shields.io/badge/License-MIT-475569?style=flat-square)](#license)
 
 <p align="center">
   <a href="https://berkaymanci.cloud/"><img src="https://img.shields.io/badge/WEB-berkaymanci.cloud-0F172A?style=for-the-badge&labelColor=1E293B" alt="berkaymanci.cloud" /></a>
@@ -13,7 +14,7 @@
 
 **A Windows desktop tool that transcribes local audio and video files directly through ffmpeg and faster-whisper—producing timestamped TXT and SRT transcripts offline without intermediate format conversion.**
 
-Built with **Python**, **faster-whisper**, **CTranslate2**, **ffmpeg**, and **pywebview** on **Microsoft Edge WebView2**. It runs on Windows 10/11 using NVIDIA CUDA (`float16`) when available and falls back automatically to CPU (`int8`) if CUDA is missing or fails at runtime. All audio decoding and speech recognition run locally on your machine; network traffic occurs only when downloading uncached model weights from Hugging Face.
+Built with **Python**, **faster-whisper**, **CTranslate2**, **ffmpeg**, and **pywebview** on **Microsoft Edge WebView2**. It runs on Windows 10/11 using NVIDIA CUDA (`float16`) when available and falls back automatically to CPU (`int8`) if CUDA is missing or fails at runtime. All audio decoding and speech recognition work completely offline on your machine once models are cached; network requests happen only when downloading uncached model weights from Hugging Face or when you trigger an optional manual update check against GitHub Releases.
 
 > **Quick Start:** Run `powershell -ExecutionPolicy Bypass -File .\setup.ps1` once, then double-click `whisper-easy.cmd` to open the desktop app.
 
@@ -120,11 +121,12 @@ Supported flags: `-m/--model {large-v3,turbo,medium,small}`, `-l/--language LANG
 | Source | Data Provided | Cache TTL |
 | --- | --- | --- |
 | **Hugging Face Hub** (`huggingface_hub`) | Model weights (`config.json`, `preprocessor_config.json`, `model.bin`, `tokenizer.json`, `vocabulary.*`) on first use of each model | Persistent on disk in `%USERPROFILE%\.cache\huggingface` until manually deleted |
+| **GitHub Releases API** (`api.github.com/repos/ismimberkay/whisper-easy/releases/latest`) | Latest release tag and notes only on manual update check (`8 s` timeout, `512 KB` response cap; release URLs allowlisted to `https://github.com/ismimberkay/whisper-easy/releases/*`) | None (fetched on demand only) |
 | **Local Filesystem** | Input audio/video files, generated `.txt`/`.srt` outputs, and user preferences in `config.json` | Local only; never uploaded |
 
 * **What stays local:** All media files, decoded PCM audio, transcripts, and `config.json` remain on your machine. No telemetry, analytics, or external transcription APIs are used.
-* **What leaves the machine:** HTTPS requests to Hugging Face Hub only when a selected model is not yet present in the local Hugging Face cache.
-* **Offline behavior:** Once a model is downloaded, `snapshot_download(..., local_files_only=True)` loads it directly from disk with zero network access required.
+* **What leaves the machine:** HTTPS requests to Hugging Face Hub only when a selected model is not yet cached locally, plus an optional on-demand request to GitHub Releases when you manually check for updates.
+* **Offline behavior:** Works completely offline once a model is downloaded—`snapshot_download(..., local_files_only=True)` loads it directly from disk with no internet connection required.
 
 ---
 
